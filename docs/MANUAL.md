@@ -60,6 +60,8 @@ Options:
 | `--sym[=path]` | Write a pasmo-format symbol file (default `<output>.sym`) |
 | `--map[=path]` | Write a CSpect map file (default `<output>.map`); see [Symbol files](#symbol-files) |
 | `--map-paging=P,P,P,P,P,P,P,P` | The 8K page in each slot, for the map's physical addresses |
+| `--sld[=path]` | Write an sjasmplus SLD file (default `<output>.sld`): labels and source lines for DeZog; see [Symbol files](#symbol-files) |
+| `--dezoglist[=path]` | Write a DeZog reverse-engineering list of the labels (default `<output>.list`) |
 | `--symbols=FILE` | Define the names in another tool's symbol file before assembling; may be repeated |
 | `--symbols-format=NAME` | Format of the `--symbols` files: `auto` (default), `cspect`, `pasmo`, `zenas`, `sjasmplus`, `z88dk` |
 | `--hex` / `--no-hex` | Force or suppress the hex dump of the output |
@@ -545,6 +547,29 @@ zenas assemble game.asm game.bin --next --map
 CSpect.exe -map=game.map game.nex
 ```
 
+`--sld[=path]` writes an sjasmplus SLD file (version 1), the source-level
+debug file DeZog, the Z80 debugger of VS Code, loads under its `sjasmplus`
+label parser: an `L` record a label and a `T` record an instruction, each with
+the address and the source line, so that a program debugged over DZRP in an
+emulator that speaks it (ZenZX's `-dzrp`) has its labels in the disassembly
+and the Call Stack, and breakpoints and stepping on the lines of the `.asm`.
+The file is the one sjasmplus writes for the same program with its
+`NOSLOT64K` device (one slot of 64K, which DeZog takes as its all-RAM memory
+model), matched field by field against sjasmplus 1.24.1; the source file name
+in it is the input's, which DeZog resolves against its `srcDirs`. Only labels
+and instructions are recorded, not constants: the file is an address map.
+
+```
+zenas assemble game.asm game.bin --sld
+zenzx -dzrp on -dzrp-config-dir .        # writes launch.json pointing at game.sld
+```
+
+`--dezoglist[=path]` writes the labels alone as a DeZog reverse-engineering
+list (`name: EQU 0xADDR`, address-sorted), for a session with no source: the
+names resolve in the Watch view, the Call Stack and go-to, and a breakpoint
+can be set by name, with DeZog disassembling from the bytes it reads live.
+ZenZX's manual, `docs/DEBUGGING.md` there, has the VS Code side.
+
 `--symbols=FILE` goes the other way: the names in a symbol file another tool
 wrote are defined before the source is assembled, so it can call a ROM's
 routines or another module's labels by name without an include file of
@@ -569,8 +594,8 @@ label `START@LOOP` and sjasmplus's `start.loop` are `START_LOOP` and
 Two files that give one name two values are an error. What is imported is not
 the program's own: it is left out of `--sym`, `--map` and the symbol table
 printed, unless the source defines the name itself, which then replaces the
-imported value. `zenas build` takes `--sym`, `--map`, `--map-paging` and
-`--symbols` too (see [Packaging](#packaging-zenas-build)).
+imported value. `zenas build` takes `--sym`, `--map`, `--map-paging`, `--sld`,
+`--dezoglist` and `--symbols` too (see [Packaging](#packaging-zenas-build)).
 
 The formats were taken from files the tools wrote (the maps that come with
 CSpect, sjasmplus's output) and CSpect's ReadMe; z88dk's is from its
@@ -586,6 +611,8 @@ result, _ := asm.AssembleString(source)
 
 assembler.WriteCSpectMap(w, result, assembler.DefaultNextPaging)   // --map
 assembler.WritePasmoSym(w, result)                                 // --sym
+assembler.WriteSLD(w, result, "game.asm")                          // --sld
+assembler.WriteDezogList(w, result)                                // --dezoglist
 symbols := assembler.ExportSymbols(result, paging)                 // the same, as data
 ```
 
@@ -619,6 +646,7 @@ zenas build <input.asm> [--tap] [--tzx] [--pzx] [--sna] [--z80] [--szx] [--nex]
             [--border <0-7>] [--core <a.b.c>]
             [--next | --cpu=Z80|Z80N] [--define=NAME[=VAL]] [--tag NAME]
             [--sym[=path]] [--map[=path]] [--map-paging=...] [--symbols=FILE]
+            [--sld[=path]] [--dezoglist[=path]]
 ```
 
 | Option | File | What it is | `--start` |

@@ -99,17 +99,19 @@ var characterSets = map[string]map[rune]uint8{
 
 // Assembler represents the main Z80 assembler with macro support
 type Assembler struct {
-	lexer    *Lexer
-	parser   *Parser
-	encoder  *Encoder
-	symbols  *SymbolTable
-	output   []uint8
-	address  uint16
-	pass     int
-	charset  string            // Character set for string encoding
-	warnings []AssemblyWarning // Character replacement warnings
-	baseDir  string            // Directory for resolving relative INCLUDE paths
-	imported map[string]uint16 // names ImportSymbols has defined, to tell two files that disagree
+	lexer       *Lexer
+	parser      *Parser
+	encoder     *Encoder
+	symbols     *SymbolTable
+	output      []uint8
+	address     uint16
+	pass        int
+	currentLine int               // source line of the line being processed, for the SLD line map
+	lineMap     []LineEntry       // address<->source-line map built in pass 2 (SLD trace records)
+	charset     string            // Character set for string encoding
+	warnings    []AssemblyWarning // Character replacement warnings
+	baseDir     string            // Directory for resolving relative INCLUDE paths
+	imported    map[string]uint16 // names ImportSymbols has defined, to tell two files that disagree
 
 	// Macro-specific components (ADDED)
 	macroTable    *MacroTable
@@ -177,11 +179,23 @@ type AssemblyResult struct {
 	MachineCode []uint8
 	Symbols     map[string]uint16
 	SymbolKinds map[string]SymbolKind // what each of Symbols is: a label or a constant
+	UsedLabels  map[string]bool       // names referenced by an expression, for the SLD +used trait
 	Origin      uint16
 	Tests       []TestSpec
 	Listing     string
-	Errors      []AssemblyError
-	Warnings    []AssemblyWarning
+	// LineMap records, for each emitted instruction (pass 2), the address it was assembled to and
+	// the source line it came from, in program order. It is what a source-level debug file (the
+	// SLD trace records) needs: the address<->line mapping the DZRP wire protocol does not carry.
+	LineMap  []LineEntry
+	Errors   []AssemblyError
+	Warnings []AssemblyWarning
+}
+
+// LineEntry maps one assembled instruction to its source line. Address is the instruction's load
+// address; Line is the 1-based source line number.
+type LineEntry struct {
+	Address uint16
+	Line    int
 }
 
 // AssemblyError represents an error during assembly
@@ -396,6 +410,7 @@ func (a *Assembler) assemble(source io.Reader) (*AssemblyResult, error) {
 		if pass == 2 {
 			a.output = []uint8{}
 			a.warnings = []AssemblyWarning{}
+			a.lineMap = nil
 		}
 
 		err := a.processPass(sourceText, result)
@@ -410,9 +425,11 @@ func (a *Assembler) assemble(source io.Reader) (*AssemblyResult, error) {
 	}
 
 	result.MachineCode = a.output
+	result.LineMap = a.lineMap
 	result.Origin = a.origin
 	result.Tests = a.testSpecs
 	result.Symbols = a.symbols.GetAll()
+	result.UsedLabels = a.symbols.Used()
 	result.SymbolKinds = a.symbols.Kinds()
 	result.Warnings = a.warnings
 
@@ -1175,6 +1192,7 @@ func (a *Assembler) processLineOriginal(line *ParsedLine, result *AssemblyResult
 
 	// Handle instruction
 	if line.Instruction != nil {
+		a.currentLine = line.LineNumber
 		return a.processInstruction(line.Instruction, result)
 	}
 
@@ -1822,6 +1840,9 @@ func (a *Assembler) processInstruction(instruction *Instruction, result *Assembl
 
 	// Only add to output on pass 2
 	if a.pass == 2 {
+		if len(machineCode) > 0 && a.currentLine > 0 {
+			a.lineMap = append(a.lineMap, LineEntry{Address: a.address, Line: a.currentLine})
+		}
 		a.output = append(a.output, machineCode...)
 	}
 

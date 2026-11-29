@@ -76,6 +76,44 @@ func WritePasmoSym(w io.Writer, result *AssemblyResult) error {
 	return nil
 }
 
+// WriteDezogList writes the program's labels as a DeZog reverse-engineering list (the 'revEng'
+// parser's EQU form): "name: EQU 0xADDR", one a line, address-sorted. DeZog loads it for a binary
+// debugged over a DZRP/cspect-style remote (such as ZenZX's), so a label resolves to its address
+// in the Watch view, the Call Stack and go-to, and a breakpoint can be set by name.
+//
+// Only labels are written, not EQU/command-line constants: DeZog's list is an address map, and a
+// constant is not an address. (This is also why a synthetic symbol like ZENAS_TAGS, a constant,
+// does not appear.) The EQU form is used rather than the address+bytes listing form because
+// DeZog's revEng parser resolves an EQU directly, with no memory-model bank check -- the bank check
+// fails for a flat 48K address on a remote that defaults to a banked model at list-load time, and
+// one failing line aborts the whole file. DeZog draws the disassembly itself from the bytes it
+// reads live; the labels are the part that has to come from the assembler.
+func WriteDezogList(w io.Writer, result *AssemblyResult) error {
+	type lbl struct {
+		name string
+		addr uint16
+	}
+	labels := make([]lbl, 0, len(result.Symbols))
+	for name, addr := range result.Symbols {
+		if result.SymbolKinds[name] != SymbolLabel {
+			continue
+		}
+		labels = append(labels, lbl{name, addr})
+	}
+	sort.Slice(labels, func(i, j int) bool {
+		if labels[i].addr != labels[j].addr {
+			return labels[i].addr < labels[j].addr
+		}
+		return labels[i].name < labels[j].name
+	})
+	for _, l := range labels {
+		if _, err := fmt.Fprintf(w, "%s: EQU 0x%04X\n", l.name, l.addr); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ImportSymbols reads another tool's symbol file (a CSpect map, a pasmo
 // or zenas .sym, an sjasmplus --sym file, a z88dk .map; symfile.FormatAuto
 // tells which from the first line) and defines its names for the source

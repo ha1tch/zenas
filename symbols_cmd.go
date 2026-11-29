@@ -18,11 +18,15 @@ import (
 // symbolOptions is what the command line says about symbol files beyond
 // --sym.
 type symbolOptions struct {
-	mapFile      string // where the CSpect map goes; "" with mapRequested: beside the output
-	mapRequested bool
-	paging       [8]uint32
-	imports      []string // --symbols files, in the order given
-	importFormat symfile.Format
+	mapFile        string // where the CSpect map goes; "" with mapRequested: beside the output
+	mapRequested   bool
+	dezogFile      string // where the DeZog reverse-engineering .list goes; "" with dezogRequested: beside the output
+	dezogRequested bool
+	sldFile        string // where the sjasmplus SLD file goes; "" with sldRequested: beside the output
+	sldRequested   bool
+	paging         [8]uint32
+	imports        []string // --symbols files, in the order given
+	importFormat   symfile.Format
 }
 
 func newSymbolOptions() *symbolOptions {
@@ -37,6 +41,14 @@ func (o *symbolOptions) parse(arg string) (handled bool, err error) {
 		o.mapRequested = true
 	case strings.HasPrefix(arg, "--map="):
 		o.mapFile, o.mapRequested = strings.TrimPrefix(arg, "--map="), true
+	case arg == "--dezoglist":
+		o.dezogRequested = true
+	case strings.HasPrefix(arg, "--dezoglist="):
+		o.dezogFile, o.dezogRequested = strings.TrimPrefix(arg, "--dezoglist="), true
+	case arg == "--sld":
+		o.sldRequested = true
+	case strings.HasPrefix(arg, "--sld="):
+		o.sldFile, o.sldRequested = strings.TrimPrefix(arg, "--sld="), true
 	case strings.HasPrefix(arg, "--map-paging="):
 		parts := strings.Split(strings.TrimPrefix(arg, "--map-paging="), ",")
 		if len(parts) != 8 {
@@ -73,6 +85,29 @@ func (o *symbolOptions) mapPath(outputBase string) string {
 		return o.mapFile
 	}
 	return outputBase + ".map"
+}
+
+// dezogPath gives where the DeZog .list goes: the path asked for, or the output's name with .list.
+func (o *symbolOptions) dezogPath(outputBase string) string {
+	if !o.dezogRequested {
+		return ""
+	}
+	if o.dezogFile != "" {
+		return o.dezogFile
+	}
+	return outputBase + ".list"
+}
+
+// sldPath gives where the sjasmplus SLD file goes: the path asked for, or the output's name with
+// .sld.
+func (o *symbolOptions) sldPath(outputBase string) string {
+	if !o.sldRequested {
+		return ""
+	}
+	if o.sldFile != "" {
+		return o.sldFile
+	}
+	return outputBase + ".sld"
 }
 
 // importSymbols gives the assembler the names of the --symbols files and

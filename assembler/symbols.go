@@ -20,6 +20,7 @@ const (
 type SymbolTable struct {
 	symbols map[string]uint16
 	kinds   map[string]SymbolKind
+	used    map[string]bool // names referenced by an expression (Lookup), for the SLD +used trait
 }
 
 // NewSymbolTable creates a new symbol table
@@ -57,7 +58,23 @@ func (st *SymbolTable) Kinds() map[string]SymbolKind {
 // Lookup retrieves a symbol's value
 func (st *SymbolTable) Lookup(name string) (uint16, bool) {
 	value, exists := st.symbols[name]
+	if exists {
+		if st.used == nil {
+			st.used = make(map[string]bool)
+		}
+		st.used[name] = true
+	}
 	return value, exists
+}
+
+// Used returns the set of symbol names that were referenced by an expression (via Lookup). It is
+// what the SLD writer uses to add sjasmplus's +used trait to referenced labels.
+func (st *SymbolTable) Used() map[string]bool {
+	out := make(map[string]bool, len(st.used))
+	for n := range st.used {
+		out[n] = true
+	}
+	return out
 }
 
 // GetAll returns the symbols the program defines: every one in the table

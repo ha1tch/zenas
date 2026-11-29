@@ -62,6 +62,8 @@ func printUsage() {
 	fmt.Println("  --tag NAME            Select a build tag (defines ZENAS_TAG_NAME)")
 	fmt.Println("  --sym[=path]          Write a pasmo-format symbol file")
 	fmt.Println("  --map[=path]          Write a CSpect map file (for its debugger's -map)")
+	fmt.Println("  --dezoglist[=path]    Write a DeZog reverse-engineering .list (labels, for debugging over DZRP)")
+	fmt.Println("  --sld[=path]          Write an sjasmplus SLD file (labels + source-line debug, for DeZog over DZRP)")
 	fmt.Println("  --symbols=FILE        Use the names in another tool's symbol file")
 	fmt.Println("  --hex                 Always show a hex dump of the output")
 	fmt.Println()
@@ -924,6 +926,19 @@ func writeSymFile(path string, result *assembler.AssemblyResult) error {
 	return writeTo(path, func(f *os.File) error { return assembler.WritePasmoSym(f, result) })
 }
 
+// writeDezogListFile writes the program's labels as a DeZog reverse-engineering list (the EQU form
+// DeZog's revEng parser loads), for debugging the assembled binary over a DZRP/cspect remote.
+func writeDezogListFile(path string, result *assembler.AssemblyResult) error {
+	return writeTo(path, func(f *os.File) error { return assembler.WriteDezogList(f, result) })
+}
+
+// writeSLDFile writes the program's source-level debug info as an sjasmplus SLD file, for debugging
+// the assembled binary over a DZRP/cspect remote with full labels and source stepping (CSpect
+// parity). srcFile is the source file name DeZog shows and resolves against srcDirs.
+func writeSLDFile(path string, result *assembler.AssemblyResult, srcFile string) error {
+	return writeTo(path, func(f *os.File) error { return assembler.WriteSLD(f, result, srcFile) })
+}
+
 func assembleFile(inputFile, outputFile, symFile, hexMode, charset string, showWarnings bool, defines map[string]uint16, z80n bool, symOpts *symbolOptions) error {
 	// Read input file
 	content, err := ioutil.ReadFile(inputFile)
@@ -990,6 +1005,19 @@ func assembleFile(inputFile, outputFile, symFile, hexMode, charset string, showW
 	if symFile != "" {
 		if err := writeSymFile(symFile, result); err != nil {
 			return fmt.Errorf("failed to write symbol file: %v", err)
+		}
+	}
+
+	// Write the DeZog reverse-engineering list if requested
+	if dezog := symOpts.dezogPath(strings.TrimSuffix(outputFile, filepath.Ext(outputFile))); dezog != "" {
+		if err := writeDezogListFile(dezog, result); err != nil {
+			return fmt.Errorf("failed to write DeZog list: %v", err)
+		}
+	}
+	// Write the sjasmplus SLD (source-level debug) file if requested
+	if sld := symOpts.sldPath(strings.TrimSuffix(outputFile, filepath.Ext(outputFile))); sld != "" {
+		if err := writeSLDFile(sld, result, filepath.Base(inputFile)); err != nil {
+			return fmt.Errorf("failed to write SLD file: %v", err)
 		}
 	}
 

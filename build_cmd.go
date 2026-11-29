@@ -284,6 +284,18 @@ func handleBuild() {
 		}
 		fmt.Printf("Wrote %s\n", mapFile)
 	}
+	if dezog := symOpts.dezogPath(base); dezog != "" {
+		if err := writeDezogListFile(dezog, result); err != nil {
+			fail(fmt.Sprintf("failed to write DeZog list: %v", err))
+		}
+		fmt.Printf("Wrote %s\n", dezog)
+	}
+	if sld := symOpts.sldPath(base); sld != "" {
+		if err := writeSLDFile(sld, result, filepath.Base(inputFile)); err != nil {
+			fail(fmt.Sprintf("failed to write SLD file: %v", err))
+		}
+		fmt.Printf("Wrote %s\n", sld)
+	}
 
 	// Emit each requested format. With --loader, tape formats get a BASIC
 	// auto-run loader prepended (so LOAD "" runs the code); without it, a bare

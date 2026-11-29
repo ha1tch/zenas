@@ -18,6 +18,29 @@ since those layers are deliberately not shared -- a genuinely
 different design concern per front end, not a gap). Entries before
 this convention started (anything prior to 0.9.0) are untagged.
 
+## [0.16.2] - 2026-11-29
+
+Debug files for DeZog, in step with ZenZX 0.51.1's DZRP server and its
+`docs/DEBUGGING.md`.
+
+### Added
+
+- **`--sld[=path]`** writes an sjasmplus SLD file (version 1): an `L` record a
+  label and a `T` record an instruction, with the address and the source line,
+  so that a program debugged from VS Code with DeZog over DZRP (ZenZX's
+  `-dzrp`) has its labels in the disassembly and the Call Stack, and
+  breakpoints and stepping on the lines of the `.asm` -- the parity CSpect
+  users have. The file matches what sjasmplus 1.24.1 writes for the same
+  program with its `NOSLOT64K` device, field by field. Default name
+  `<output>.sld`; `zenas build` takes it too. `assembler.WriteSLD` and
+  `AssemblyResult.LineMap` (the address-to-line map, built in pass 2) are the
+  package side.
+- **`--dezoglist[=path]`** writes the labels as a DeZog reverse-engineering
+  list (`name: EQU 0xADDR`), for a session with no source. Default
+  `<output>.list`; `assembler.WriteDezogList`.
+- **`AssemblyResult.UsedLabels`**: the names an expression referenced, for the
+  SLD `+used` trait.
+
 ## [0.16.1] - 2026-11-16
 
 Documents only.
